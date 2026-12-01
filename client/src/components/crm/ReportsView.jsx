@@ -1,6 +1,7 @@
 import React, { useMemo } from "react";
 import { motion } from "framer-motion";
-import { STAGES, QUOTATION_STATUSES, formatCurrency, followUpBucket, isFollowUpLocked } from "@/lib/crmConstants";
+import { STAGES, QUOTATION_STATUSES, LEAD_GRADES, formatCurrency, followUpBucket, isFollowUpLocked } from "@/lib/crmConstants";
+import { getLeadGradeSnapshot } from "@/lib/leadScoring";
 import PipelineAnalytics from "./PipelineAnalytics";
 
 const FUNNEL = STAGES.filter((s) => s.key !== "lost");
@@ -42,6 +43,18 @@ export default function ReportsView({ leads }) {
     count: quoted.filter((l) => (l.quotation_status || "draft") === q.key).length,
   }));
   const maxQuotation = Math.max(1, ...byQuotation.map((q) => q.count));
+
+  const byGrade = useMemo(() => {
+    return LEAD_GRADES.map((g) => {
+      const items = leads.filter((l) => getLeadGradeSnapshot(l).grade === g.key);
+      return {
+        ...g,
+        count: items.length,
+        value: items.reduce((sum, l) => sum + (Number(l.value) || 0), 0),
+        pct: total ? Math.round((items.length / total) * 100) : 0,
+      };
+    });
+  }, [leads, total]);
 
   const repMap = {};
   leads.forEach((l) => {
@@ -119,6 +132,46 @@ export default function ReportsView({ leads }) {
               </div>
             ))}
           </div>
+        </div>
+      </div>
+
+      <div className="rounded-xl border border-black/[0.08] bg-white p-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
+          <div>
+            <h3 className="font-medium text-[#171717] text-sm">Lead temperature</h3>
+            <p className="text-xs text-[#737373] mt-0.5">Automated qualification split (Hot 70–100 · Warm 40–69 · Cold 0–39)</p>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {byGrade.map((g) => (
+            <div key={g.key} className="rounded-xl border border-black/[0.06] bg-[#FAFAFA] p-3.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#171717]">
+                  <span className="w-2 h-2 rounded-full" style={{ backgroundColor: g.dot }} />
+                  {g.label}
+                  <span className="font-mono text-[11px] text-[#737373]">{g.range}</span>
+                </span>
+                <span className="font-mono text-xs text-[#525252] tabular-nums">{g.pct}%</span>
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="font-medium text-xl tabular-nums" style={{ color: g.textColor }}>
+                  {g.count}
+                </span>
+                <span className="font-mono text-xs text-[#525252] tabular-nums">
+                  {formatCurrency(g.value)}
+                </span>
+              </div>
+              <div className="h-1.5 rounded-full bg-black/[0.06] overflow-hidden">
+                <motion.div
+                  className="h-full rounded-full origin-left"
+                  style={{ backgroundColor: g.dot }}
+                  initial={{ scaleX: 0 }}
+                  animate={{ scaleX: g.pct / 100 }}
+                  transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
+                />
+              </div>
+            </div>
+          ))}
         </div>
       </div>
 

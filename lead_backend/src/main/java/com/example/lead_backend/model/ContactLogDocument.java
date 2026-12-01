@@ -39,6 +39,10 @@ public class ContactLogDocument {
     @Indexed
     private String occurredAt;
 
+    @JsonProperty("contacted_customer")
+    @Field("contacted_customer")
+    private Boolean contactedCustomer;
+
     @JsonProperty("logged_by")
     @Field("logged_by")
     @Builder.Default

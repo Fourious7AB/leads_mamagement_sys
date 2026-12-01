@@ -3,6 +3,7 @@ import { ClipboardList, MessageSquare, Users, RotateCcw, Plus } from "lucide-rea
 import { Button } from "@/components/ui/button";
 import { STAGES, formatCurrency, initials, requirementLabel, leadRef } from "@/lib/crmConstants";
 import LeadActions from "./LeadActions";
+import LeadScoreBadge from "./LeadScoreBadge";
 
 export default function LeadsTable({ leads, onSelect, selected, hasFilters = false, onClearFilters, onNewLead }) {
   const inspectorOpen = Boolean(selected);
@@ -73,13 +74,16 @@ export default function LeadsTable({ leads, onSelect, selected, hasFilters = fal
               </div>
 
               <div className="mt-3 flex items-center justify-between gap-2">
-                <span
-                  className="inline-flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded-md bg-[#F4F4F5] border border-black/[0.06] shrink-0"
-                  style={{ color: stage.textColor || stage.color }}
-                >
-                  <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: stage.color }} />
-                  {stage.label}
-                </span>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <LeadScoreBadge lead={l} compact />
+                  <span
+                    className="inline-flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded-md bg-[#F4F4F5] border border-black/[0.06] shrink-0"
+                    style={{ color: stage.textColor || stage.color }}
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: stage.color }} />
+                    {stage.label}
+                  </span>
+                </div>
                 <span className="text-xs text-[#525252] truncate">{l.assigned_to || "Unassigned"}</span>
               </div>
 
@@ -123,6 +127,7 @@ export default function LeadsTable({ leads, onSelect, selected, hasFilters = fal
           <thead className="sticky top-0 bg-[#FAFAFA] border-b border-black/[0.08] z-10">
             <tr className="text-left text-xs font-medium text-[#737373]">
               <th className="px-4 py-3 font-medium">Contact</th>
+              <th className="px-3 py-3 font-medium">Grade</th>
               <th className="px-3 py-3 font-medium">Stage</th>
               <th className="px-3 py-3 font-medium text-right">Value</th>
               <th className="px-3 py-3 font-medium hidden lg:table-cell">Assigned</th>
@@ -166,6 +171,9 @@ export default function LeadsTable({ leads, onSelect, selected, hasFilters = fal
                         <div className="text-xs text-[#737373] truncate">{l.company || "—"}</div>
                       </div>
                     </div>
+                  </td>
+                  <td className="px-3 py-3 whitespace-nowrap">
+                    <LeadScoreBadge lead={l} />
                   </td>
                   <td className="px-3 py-3 whitespace-nowrap">
                     <span

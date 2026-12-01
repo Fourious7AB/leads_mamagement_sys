@@ -29,7 +29,6 @@ const SHEET_SCHEMA = {
             type: "string",
             description: "Lead source: Direct, Website, Referral, Cold Outreach, Event or LinkedIn",
           },
-          priority: { type: "string", description: "Priority: low, medium or high" },
           next_follow_up: { type: "string", description: "Next follow-up date or date-time" },
           remarks: { type: "string", description: "Remarks, comments or follow-up notes" },
           notes: { type: "string", description: "General notes or description" },
@@ -72,14 +71,6 @@ function normalizeStage(value) {
   return STAGE_ALIASES[key] || STAGE_ALIASES[spaced] || "new";
 }
 
-function normalizePriority(value) {
-  const key = String(value || "").trim().toLowerCase();
-  if (["low", "medium", "high"].includes(key)) return key;
-  if (["urgent", "hot", "critical"].includes(key)) return "high";
-  if (["cold", "slow"].includes(key)) return "low";
-  return "medium";
-}
-
 function normalizeValue(value) {
   if (typeof value === "number") return isNaN(value) ? 0 : value;
   const n = Number(String(value ?? "").replace(/[^0-9.-]/g, ""));
@@ -102,7 +93,6 @@ function normalizeRow(row = {}) {
     value: normalizeValue(row.value),
     assigned_to: String(row.assigned_to || "").trim() || "Unassigned",
     source: String(row.source || "").trim() || "Direct",
-    priority: normalizePriority(row.priority),
     next_follow_up: normalizeDate(row.next_follow_up),
     remarks: String(row.remarks || "").trim(),
     notes: String(row.notes || "").trim(),

@@ -4,6 +4,7 @@ import com.example.lead_backend.config.AppProperties;
 import com.example.lead_backend.config.MongoIndexConfig;
 import com.example.lead_backend.controller.*;
 import com.example.lead_backend.model.LeadDocument;
+import com.example.lead_backend.model.LeadScoring;
 import com.example.lead_backend.model.UserDocument;
 import com.example.lead_backend.repository.*;
 import com.example.lead_backend.security.JwtAuthenticationFilter;
@@ -42,6 +43,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         JwtService.class,
         TotpService.class,
         AuthService.class,
+        LeadScoringService.class,
         LeadService.class,
         MeetingService.class,
         ContactLogService.class,
@@ -108,6 +110,13 @@ class ApiWebMvcIntegrationTest {
         when(userRepository.findById("u-admin")).thenReturn(Optional.of(admin));
         when(userRepository.findAll()).thenReturn(List.of(admin, staff));
         when(leadRepository.findById("lead-1")).thenReturn(Optional.of(LeadDocument.builder().id("lead-1").name("Aarav").build()));
+        when(leadRepository.findById("lead-hot")).thenReturn(Optional.of(LeadDocument.builder()
+                .id("lead-hot").name("Hot Lead").stage("negotiation")
+                .lastConnectedAt(java.time.LocalDate.now().toString())
+                .leadScoring(LeadScoring.builder()
+                        .respondedToContact(true).interestedInWebsite(true)
+                        .askedForDemo(true).pricingSettled(true).build())
+                .build()));
         when(meetingRepository.findAllByLeadId("lead-1")).thenReturn(List.of());
 
         String staffJwt = jwtService.generateAccessToken(staff);
@@ -138,6 +147,12 @@ class ApiWebMvcIntegrationTest {
                         .header("Authorization", "Bearer " + adminJwt))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.deleted").value(true));
+
+        // Admin cannot delete a Hot lead (only Cold leads are deletable)
+        mockMvc.perform(delete("/api/apps/" + APP_ID + "/entities/Lead/lead-hot")
+                        .header("Authorization", "Bearer " + adminJwt))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ONLY_COLD_LEAD_DELETABLE"));
     }
 
     @Test

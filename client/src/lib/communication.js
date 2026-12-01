@@ -152,13 +152,17 @@ export async function logLeadChanges(previous, next) {
 }
 
 // Records a communication entry against the lead so it shows in the CRM timeline.
-export async function logActivity({ lead, type, summary }) {
+export async function logActivity({ lead, type, summary, contactedCustomer }) {
   if (!lead?.id || !summary) return null;
-  return base44.entities.ContactLog.create({
+  const payload = {
     lead_id: lead.id,
     type,
     summary,
     occurred_at: new Date().toISOString().slice(0, 10),
     logged_by: lead.assigned_to && lead.assigned_to !== "Unassigned" ? lead.assigned_to : "",
-  });
+  };
+  if (typeof contactedCustomer === "boolean") {
+    payload.contacted_customer = contactedCustomer;
+  }
+  return base44.entities.ContactLog.create(payload);
 }

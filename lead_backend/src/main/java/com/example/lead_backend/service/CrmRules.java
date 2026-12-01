@@ -21,8 +21,22 @@ public final class CrmRules {
 
     public static final Set<String> VALID_PRIORITIES = Set.of("low", "medium", "high");
 
+    public static final Set<String> VALID_GRADES = Set.of("hot", "warm", "cold");
+
+    public static final Set<String> VALID_PURCHASE_TIMELINES = Set.of(
+            "none", "reconnect_1_2_days", "immediate"
+    );
+
+    public static final Set<String> VALID_CLIENT_MOODS = Set.of(
+            "calm_good", "interested_unsatisfied"
+    );
+
     public static final Set<String> VALID_CONTACT_TYPES = Set.of(
             "call", "email", "meeting", "sms", "whatsapp", "follow_up", "note"
+    );
+
+    public static final Set<String> OUTREACH_CONTACT_TYPES = Set.of(
+            "call", "email", "meeting", "sms", "whatsapp", "follow_up"
     );
 
     public static final Set<String> VALID_MEETING_STATUSES = Set.of(
@@ -104,5 +118,29 @@ public final class CrmRules {
         if (raw == null || raw.isBlank()) return "medium";
         String p = raw.trim().toLowerCase();
         return VALID_PRIORITIES.contains(p) ? p : "medium";
+    }
+
+    public static String normalizePurchaseTimeline(String raw) {
+        if (raw == null || raw.isBlank()) return "none";
+        String v = raw.trim().toLowerCase();
+        return VALID_PURCHASE_TIMELINES.contains(v) ? v : "none";
+    }
+
+    public static String normalizeClientMood(String raw) {
+        if (raw == null || raw.isBlank()) return "interested_unsatisfied";
+        String v = raw.trim().toLowerCase();
+        return VALID_CLIENT_MOODS.contains(v) ? v : "interested_unsatisfied";
+    }
+
+    public static String gradeForScore(int score) {
+        if (score >= 70) return "hot";
+        if (score >= 40) return "warm";
+        return "cold";
+    }
+
+    public static String gradeToLegacyPriority(String grade) {
+        if ("hot".equalsIgnoreCase(grade)) return "high";
+        if ("warm".equalsIgnoreCase(grade)) return "medium";
+        return "low";
     }
 }

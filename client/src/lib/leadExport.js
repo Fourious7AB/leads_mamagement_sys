@@ -1,5 +1,6 @@
 import { jsPDF } from "jspdf";
-import { STAGE_MAP, PRIORITIES, formatDateTime, requirementLabel } from "@/lib/crmConstants";
+import { STAGE_MAP, formatDateTime, requirementLabel } from "@/lib/crmConstants";
+import { getLeadGradeSnapshot } from "@/lib/leadScoring";
 
 // Everything the three exporters share: one column list, one value per cell.
 const COLUMNS = [
@@ -11,14 +12,15 @@ const COLUMNS = [
   { label: "Stage", get: (l) => STAGE_MAP[l.stage]?.label || l.stage || "" },
   { label: "Deal Value", get: (l) => Number(l.value) || 0 },
   { label: "Assigned Rep", get: (l) => l.assigned_to },
-  { label: "Priority", get: (l) => PRIORITIES.find((p) => p.key === l.priority)?.label || l.priority || "" },
+  { label: "Lead Grade", get: (l) => getLeadGradeSnapshot(l).gradeInfo.label },
+  { label: "Lead Score", get: (l) => getLeadGradeSnapshot(l).score },
   { label: "Next Follow-Up", get: (l) => formatDateTime(l.next_follow_up) },
   { label: "Last Contact", get: (l) => l.last_contact_date },
   { label: "Requirements", get: (l) => requirementLabel(l) },
   { label: "Remarks", get: (l) => l.remarks },
 ];
 
-const NUMERIC = new Set(["Deal Value"]);
+const NUMERIC = new Set(["Deal Value", "Lead Score"]);
 
 const stamp = () => new Date().toISOString().slice(0, 10);
 
@@ -64,7 +66,7 @@ const excelCell = (column, lead) => {
 };
 
 export function exportLeadsExcel(leads) {
-  const widths = [140, 140, 100, 100, 160, 100, 90, 120, 80, 110, 90, 200, 240];
+  const widths = [140, 140, 100, 100, 160, 100, 90, 120, 80, 75, 110, 90, 200, 240];
   const columns = widths.map((w) => `<Column ss:Width="${w}"/>`).join("");
   const header = `<Row ss:Height="20">${COLUMNS.map(
     (c) => `<Cell ss:StyleID="Header"><Data ss:Type="String">${xmlCell(c.label)}</Data></Cell>`
@@ -107,15 +109,15 @@ export function exportLeadsPdf(leads) {
   const tableWidth = pageWidth - margin * 2;
 
   const columns = [
-    { label: "Contact", width: 105, get: (l) => l.name },
-    { label: "Company", width: 105, get: (l) => l.company },
-    { label: "Mobile", width: 82, get: (l) => l.phone },
-    { label: "Alt Mobile", width: 82, get: (l) => l.alt_phone },
-    { label: "Stage", width: 74, get: (l) => STAGE_MAP[l.stage]?.label || l.stage },
-    { label: "Deal Value", width: 70, get: (l) => rupees(l.value) },
-    { label: "Assigned Rep", width: 88, get: (l) => l.assigned_to },
-    { label: "Next Follow-Up", width: 90, get: (l) => formatDateTime(l.next_follow_up) },
-    { label: "Remarks", width: tableWidth - 696, get: (l) => l.remarks },
+    { label: "Contact", width: 95, get: (l) => l.name },
+    { label: "Company", width: 95, get: (l) => l.company },
+    { label: "Mobile", width: 78, get: (l) => l.phone },
+    { label: "Grade", width: 62, get: (l) => { const s = getLeadGradeSnapshot(l); return `${s.gradeInfo.label} (${s.score})`; } },
+    { label: "Stage", width: 72, get: (l) => STAGE_MAP[l.stage]?.label || l.stage },
+    { label: "Deal Value", width: 68, get: (l) => rupees(l.value) },
+    { label: "Assigned Rep", width: 84, get: (l) => l.assigned_to },
+    { label: "Next Follow-Up", width: 86, get: (l) => formatDateTime(l.next_follow_up) },
+    { label: "Remarks", width: tableWidth - 640, get: (l) => l.remarks },
   ];
 
   // Trims a value until it fits its column, so no text bleeds into the next one.

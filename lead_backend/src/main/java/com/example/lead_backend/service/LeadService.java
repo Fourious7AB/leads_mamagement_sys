@@ -1,6 +1,7 @@
 package com.example.lead_backend.service;
 
 import com.example.lead_backend.exception.ApiException;
+import com.example.lead_backend.model.ContactLogDocument;
 import com.example.lead_backend.model.LeadDocument;
 import com.example.lead_backend.model.LeadRequirement;
 import com.example.lead_backend.model.MeetingDocument;
@@ -16,6 +17,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.*;
 
 @Service
@@ -28,9 +30,15 @@ public class LeadService {
     private final MeetingRepository meetingRepository;
     private final EntityQueryService entityQueryService;
     private final MeetingRealtimeHandler meetingRealtimeHandler;
+    private final LeadScoringService leadScoringService;
 
     public List<LeadDocument> list(String q, String sort, Integer limit, Integer skip, String fields) {
-        return entityQueryService.find(LeadDocument.class, q, sort, limit, skip, fields);
+        List<LeadDocument> leads = entityQueryService.find(LeadDocument.class, q, sort, limit, skip, fields);
+        if (fields == null || fields.isBlank()) {
+            LocalDate today = LocalDate.now();
+            leads.forEach(lead -> leadScoringService.recompute(lead, today));
+        }
+        return leads;
     }
 
     public long count(String q) {
@@ -38,8 +46,22 @@ public class LeadService {
     }
 
     public LeadDocument getById(String id) {
-        return leadRepository.findById(id)
+        LeadDocument doc = leadRepository.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Lead not found"));
+        leadScoringService.recompute(doc, LocalDate.now());
+        return doc;
+    }
+
+    public LeadDocument recalculateFromContactLogs(String leadId) {
+        if (leadId == null || leadId.isBlank()) return null;
+        return leadRepository.findById(leadId).map(lead -> {
+            List<ContactLogDocument> logs = contactLogRepository.findAllByLeadIdOrderByOccurredAtDesc(leadId);
+            leadScoringService.syncContactDatesFromLogs(lead, logs, LocalDate.now());
+            lead.setUpdatedDate(Instant.now());
+            LeadDocument saved = leadRepository.save(lead);
+            meetingRealtimeHandler.broadcastEntityEvent("Lead", "update", saved.getId(), saved);
+            return saved;
+        }).orElse(null);
     }
 
     public LeadDocument create(Map<String, Object> body, UserPrincipal actor) {
@@ -93,6 +115,14 @@ public class LeadService {
 
     public Map<String, Object> delete(String id) {
         LeadDocument existing = getById(id);
+        leadScoringService.recompute(existing, LocalDate.now());
+        if (!"cold".equalsIgnoreCase(existing.getLeadGrade())) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "ONLY_COLD_LEAD_DELETABLE",
+                    "Only Cold leads (score 0–39) can be deleted"
+            );
+        }
         // Cascade delete ContactLogs & Meetings referencing this Lead
         contactLogRepository.deleteAllByLeadId(existing.getId());
         List<MeetingDocument> meetings = meetingRepository.findAllByLeadId(existing.getId());
@@ -173,7 +203,11 @@ public class LeadService {
             String src = str(patch.get("source"));
             doc.setSource(src.isEmpty() ? "Direct" : src);
         }
-        if (patch.containsKey("priority")) doc.setPriority(CrmRules.normalizePriority(str(patch.get("priority"))));
+        if (patch.containsKey("lead_scoring")) {
+            leadScoringService.applyScoringPatch(doc, patch.get("lead_scoring"), isCreate);
+        } else if (isCreate) {
+            leadScoringService.applyScoringPatch(doc, null, true);
+        }
         if (patch.containsKey("next_follow_up")) {
             doc.setNextFollowUp(str(patch.get("next_follow_up")));
         }
@@ -205,6 +239,20 @@ public class LeadService {
         } else {
             doc.setNextFollowUp(CrmRules.rollOffSundayFollowUp(doc.getNextFollowUp()));
         }
+
+        // Initialize baseline response date on creation if lead responded to Call / WhatsApp
+        LocalDate today = LocalDate.now();
+        if (isCreate && doc.getLeadScoring() != null && Boolean.TRUE.equals(doc.getLeadScoring().getRespondedToContact())) {
+            if (doc.getLastConnectedAt() == null || doc.getLastConnectedAt().isBlank()) {
+                doc.setLastConnectedAt(today.toString());
+            }
+            if (doc.getLastContactDate() == null || doc.getLastContactDate().isBlank()) {
+                doc.setLastContactDate(today.toString());
+            }
+        }
+
+        // Recompute authoritative score, Hot/Warm/Cold grade, inactivity penalty, and derived priority
+        leadScoringService.recompute(doc, today);
     }
 
     private void resolveAssignedRep(LeadDocument doc) {

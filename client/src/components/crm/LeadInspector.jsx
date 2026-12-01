@@ -1,5 +1,6 @@
-import React, { useState, useRef } from "react";
-import { X, Building2, Mail, Phone, Calendar, Trash2, Save } from "lucide-react";
+import React, { useState, useRef, useMemo, useCallback } from "react";
+import { X, Building2, Mail, Phone, Calendar, Trash2, Save, SlidersHorizontal, ChevronDown, ChevronUp } from "lucide-react";
+import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -8,7 +9,8 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { STAGES, STAGE_MAP, SOURCES, PRIORITIES, formatCurrency, initials, isFollowUpLocked, hidesFollowUpDate, leadRef } from "@/lib/crmConstants";
+import { STAGES, STAGE_MAP, SOURCES, formatCurrency, initials, isFollowUpLocked, hidesFollowUpDate, leadRef } from "@/lib/crmConstants";
+import { calculateLeadScore, getLeadGradeSnapshot, normalizeLeadScoring } from "@/lib/leadScoring";
 import { logActivity } from "@/lib/communication";
 import RepSelect from "./RepSelect";
 import ContactTimeline from "./ContactTimeline";
@@ -18,6 +20,8 @@ import LeadQuotationCard from "./LeadQuotationCard";
 import LeadMeetingsSection from "./LeadMeetingsSection";
 import LeadActions from "./LeadActions";
 import LeadRequirements from "./LeadRequirements";
+import LeadScoreMeter from "./LeadScoreMeter";
+import LeadScoringQuestionnaire from "./LeadScoringQuestionnaire";
 import CompleteFollowUpDialog from "./CompleteFollowUpDialog";
 import QuickMobileEdit from "./QuickMobileEdit";
 import useCurrentUser from "@/hooks/useCurrentUser";
@@ -41,6 +45,8 @@ export default function LeadInspector({
   const [tab, setTab] = useState("details");
   const [activityKey, setActivityKey] = useState(0);
   const [completeOpen, setCompleteOpen] = useState(false);
+  const [scoringOpen, setScoringOpen] = useState(false);
+  const [savingScore, setSavingScore] = useState(false);
   const scheduleRef = useRef(null);
   const quotationRef = useRef(null);
   const { user, isAdmin } = useCurrentUser();
@@ -48,13 +54,61 @@ export default function LeadInspector({
   React.useEffect(() => {
     setDraft(lead);
     setEditing(false);
+    setScoringOpen(false);
     setConfirmDeleteOpen(false);
     setTab("details");
   }, [lead?.id]);
 
   React.useEffect(() => {
-    if (!editing && lead) setDraft(lead);
-  }, [lead, editing]);
+    if (!editing && !scoringOpen && lead) setDraft(lead);
+  }, [lead, editing, scoringOpen]);
+
+  const refreshLeadFromServer = useCallback(async () => {
+    if (!lead?.id) return;
+    try {
+      const fresh = await base44.entities.Lead.get(lead.id);
+      if (fresh) {
+        if (!editing && !scoringOpen) setDraft(fresh);
+        onFollowUpComplete?.(fresh);
+      }
+    } catch {
+      // ignore — websocket will still sync
+    }
+  }, [lead?.id, editing, scoringOpen, onFollowUpComplete]);
+
+  const isScoreFrozen = hidesFollowUpDate(draft);
+  const scoreResult = useMemo(
+    () =>
+      calculateLeadScore(draft?.lead_scoring, {
+        inactivityPenalty: isScoreFrozen ? 0 : Number(draft?.inactivity_penalty) || 0,
+      }),
+    [draft?.lead_scoring, draft?.inactivity_penalty, isScoreFrozen]
+  );
+
+  const saveScoreOnly = async () => {
+    if (savingScore || !draft) return;
+    setSavingScore(true);
+    try {
+      const ok = await onUpdate({
+        ...lead,
+        lead_scoring: normalizeLeadScoring(draft.lead_scoring),
+      });
+      if (ok !== false) {
+        setScoringOpen(false);
+      }
+    } finally {
+      setSavingScore(false);
+    }
+  };
+
+  const savedGrade = lead ? getLeadGradeSnapshot(lead).grade : null;
+  const canDeleteLead = Boolean(canDelete && savedGrade === "cold");
+
+  React.useEffect(() => {
+    if (!canDeleteLead && confirmDeleteOpen) {
+      setConfirmDeleteOpen(false);
+    }
+  }, [canDeleteLead, confirmDeleteOpen]);
 
   React.useEffect(() => {
     if (!lead || editing || confirmDeleteOpen || !onClose) return;
@@ -110,7 +164,7 @@ export default function LeadInspector({
   };
 
   const confirmDelete = async () => {
-    if (deleting) return;
+    if (deleting || !canDeleteLead) return;
     setDeleting(true);
     try {
       await onDelete(lead);
@@ -189,13 +243,21 @@ export default function LeadInspector({
           lead={draft}
           onFollowUp={followUpLocked ? undefined : () => jumpTo(scheduleRef)}
           onQuotation={() => jumpTo(quotationRef)}
-          onLogged={() => setActivityKey((k) => k + 1)}
+          onLogged={() => {
+            setActivityKey((k) => k + 1);
+            refreshLeadFromServer();
+          }}
         />
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto scrollbar-thin p-4 space-y-4">
         {tab === "activity" ? (
-          <ContactTimeline leadId={lead.id} defaultRep={draft.assigned_to} refreshKey={activityKey} />
+          <ContactTimeline
+            leadId={lead.id}
+            defaultRep={draft.assigned_to}
+            refreshKey={activityKey}
+            onActivityChange={refreshLeadFromServer}
+          />
         ) : (
           <>
             <div className="rounded-xl border border-black/[0.08] p-3 bg-[#FAFAFA] space-y-3">
@@ -242,6 +304,80 @@ export default function LeadInspector({
                   </span>
                 )}
               </div>
+            </div>
+
+            {/* Automated Lead Score & Qualification Card */}
+            <div className="space-y-2.5">
+              <LeadScoreMeter
+                result={scoreResult}
+                daysSinceResponse={Number(draft.days_since_response) || 0}
+                isFrozen={isScoreFrozen}
+                compact
+              />
+              {!editing && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="w-full h-8 text-xs justify-between"
+                  onClick={() => {
+                    if (scoringOpen) {
+                      setDraft(lead);
+                      setScoringOpen(false);
+                    } else {
+                      setScoringOpen(true);
+                    }
+                  }}
+                >
+                  <span className="flex items-center gap-1.5">
+                    <SlidersHorizontal size={13} strokeWidth={1.5} aria-hidden="true" />
+                    {scoringOpen ? "Hide qualification questions" : "Update qualification score"}
+                  </span>
+                  {scoringOpen ? (
+                    <ChevronUp size={14} strokeWidth={1.5} aria-hidden="true" />
+                  ) : (
+                    <ChevronDown size={14} strokeWidth={1.5} aria-hidden="true" />
+                  )}
+                </Button>
+              )}
+              {(editing || scoringOpen) && (
+                <div className="rounded-xl border border-black/[0.08] bg-[#FAFAFA] p-3 space-y-3">
+                  <LeadScoringQuestionnaire
+                    value={draft.lead_scoring}
+                    onChange={(next) => set("lead_scoring", next)}
+                    inactivityPenalty={isScoreFrozen ? 0 : Number(draft.inactivity_penalty) || 0}
+                    daysSinceResponse={Number(draft.days_since_response) || 0}
+                    isFrozen={isScoreFrozen}
+                    compact
+                  />
+                  {!editing && scoringOpen && (
+                    <div className="flex items-center justify-end gap-2 pt-2 border-t border-black/[0.06]">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        disabled={savingScore}
+                        onClick={() => {
+                          setDraft(lead);
+                          setScoringOpen(false);
+                        }}
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={savingScore}
+                        onClick={saveScoreOnly}
+                        className="gap-1.5"
+                      >
+                        <Save size={13} strokeWidth={1.5} />
+                        {savingScore ? "Saving" : "Save score"}
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             <Field label="Assigned rep">
@@ -352,39 +488,22 @@ export default function LeadInspector({
                   <span className="text-sm text-[#171717]">{draft.source || "—"}</span>
                 )}
               </Field>
-              <Field label="Priority">
+              <Field label="Last contact">
                 {editing ? (
-                  <Select value={draft.priority} onValueChange={(v) => set("priority", v)}>
-                    <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      {PRIORITIES.map((p) => (
-                        <SelectItem key={p.key} value={p.key}>{p.label}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <Input
+                    type="date"
+                    value={draft.last_contact_date || ""}
+                    onChange={(e) => set("last_contact_date", e.target.value)}
+                    className="h-9 font-mono text-xs"
+                  />
                 ) : (
-                  <span className="text-sm text-[#171717]">
-                    {PRIORITIES.find((p) => p.key === draft.priority)?.label || draft.priority || "Medium"}
+                  <span className="text-sm font-mono text-[#171717] tabular-nums flex items-center gap-2">
+                    <Calendar size={14} strokeWidth={1.5} className="text-[#737373]" aria-hidden="true" />
+                    {draft.last_contact_date || "—"}
                   </span>
                 )}
               </Field>
             </div>
-
-            <Field label="Last contact">
-              {editing ? (
-                <Input
-                  type="date"
-                  value={draft.last_contact_date || ""}
-                  onChange={(e) => set("last_contact_date", e.target.value)}
-                  className="h-9 font-mono text-xs"
-                />
-              ) : (
-                <span className="text-sm font-mono text-[#171717] tabular-nums flex items-center gap-2">
-                  <Calendar size={14} strokeWidth={1.5} className="text-[#737373]" aria-hidden="true" />
-                  {draft.last_contact_date || "—"}
-                </span>
-              )}
-            </Field>
 
             <Field label="Notes">
               {editing ? (
@@ -401,7 +520,7 @@ export default function LeadInspector({
         )}
       </div>
 
-      {canDelete && (
+      {canDeleteLead && (
         <div className="p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:pb-3 border-t border-black/[0.08] shrink-0">
           <Button
             type="button"
@@ -414,26 +533,28 @@ export default function LeadInspector({
         </div>
       )}
 
-      <AlertDialog open={confirmDeleteOpen} onOpenChange={(o) => !deleting && setConfirmDeleteOpen(o)}>
-        <AlertDialogContent className="sm:max-w-md">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete this lead?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This permanently removes <span className="font-medium text-[#171717]">{lead.name}</span> and cannot be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={confirmDelete}
-              disabled={deleting}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            >
-              {deleting ? "Deleting" : "Delete lead"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {canDeleteLead && (
+        <AlertDialog open={confirmDeleteOpen} onOpenChange={(o) => !deleting && setConfirmDeleteOpen(o)}>
+          <AlertDialogContent className="sm:max-w-md">
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete this lead?</AlertDialogTitle>
+              <AlertDialogDescription>
+                This permanently removes <span className="font-medium text-[#171717]">{lead.name}</span> and cannot be undone.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={confirmDelete}
+                disabled={deleting}
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              >
+                {deleting ? "Deleting" : "Delete lead"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
 
       <CompleteFollowUpDialog
         open={completeOpen && !followUpLocked}

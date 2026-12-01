@@ -63,7 +63,43 @@ public class LeadDocument {
     private String source = "Direct";
 
     @Builder.Default
-    private String priority = "medium";
+    private String priority = "low";
+
+    @JsonProperty("lead_scoring")
+    @Field("lead_scoring")
+    @Builder.Default
+    private LeadScoring leadScoring = LeadScoring.defaultScoring();
+
+    @JsonProperty("lead_score")
+    @Field("lead_score")
+    @Builder.Default
+    private Integer leadScore = 10;
+
+    @JsonProperty("lead_grade")
+    @Field("lead_grade")
+    @Indexed
+    @Builder.Default
+    private String leadGrade = "cold";
+
+    @JsonProperty("inactivity_penalty")
+    @Field("inactivity_penalty")
+    @Builder.Default
+    private Integer inactivityPenalty = 0;
+
+    @JsonProperty("days_since_response")
+    @Field("days_since_response")
+    @Builder.Default
+    private Integer daysSinceResponse = 0;
+
+    @JsonProperty("last_connected_at")
+    @Field("last_connected_at")
+    @Builder.Default
+    private String lastConnectedAt = "";
+
+    @JsonProperty("earliest_unanswered_at")
+    @Field("earliest_unanswered_at")
+    @Builder.Default
+    private String earliestUnansweredAt = "";
 
     @JsonProperty("next_follow_up")
     @Field("next_follow_up")

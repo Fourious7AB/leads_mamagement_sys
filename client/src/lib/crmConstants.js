@@ -1,4 +1,5 @@
 import { isWorkingDay } from "@/lib/meetingSlots";
+export { LEAD_GRADES, LEAD_GRADE_MAP } from "@/lib/leadScoring";
 
 export const STAGES = [
   { key: "new", label: "New Lead", color: "#737373", textColor: "#525252" },

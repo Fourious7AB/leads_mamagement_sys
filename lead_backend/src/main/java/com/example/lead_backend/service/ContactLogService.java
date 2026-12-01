@@ -21,6 +21,7 @@ public class ContactLogService {
     private final ContactLogRepository contactLogRepository;
     private final LeadRepository leadRepository;
     private final EntityQueryService entityQueryService;
+    private final LeadService leadService;
 
     public List<ContactLogDocument> list(String q, String sort, Integer limit, Integer skip, String fields) {
         return entityQueryService.find(ContactLogDocument.class, q, sort, limit, skip, fields);
@@ -57,18 +58,23 @@ public class ContactLogService {
             loggedBy = actor.getFullName();
         }
 
+        Boolean contactedCustomer = nullableBool(body.get("contacted_customer"));
+
         Instant now = Instant.now();
         ContactLogDocument doc = ContactLogDocument.builder()
                 .leadId(leadId)
                 .type(type)
                 .summary(summary)
                 .occurredAt(occurredAt)
+                .contactedCustomer(contactedCustomer)
                 .loggedBy(loggedBy)
                 .loggedByUserId(actor != null ? actor.getId() : null)
                 .createdDate(now)
                 .updatedDate(now)
                 .build();
-        return contactLogRepository.save(doc);
+        ContactLogDocument saved = contactLogRepository.save(doc);
+        leadService.recalculateFromContactLogs(leadId);
+        return saved;
     }
 
     public ContactLogDocument update(String id, Map<String, Object> patch) {
@@ -79,18 +85,34 @@ public class ContactLogService {
         }
         if (patch.containsKey("summary")) doc.setSummary(str(patch.get("summary")));
         if (patch.containsKey("occurred_at")) doc.setOccurredAt(str(patch.get("occurred_at")));
+        if (patch.containsKey("contacted_customer")) {
+            doc.setContactedCustomer(nullableBool(patch.get("contacted_customer")));
+        }
         if (patch.containsKey("logged_by")) doc.setLoggedBy(str(patch.get("logged_by")));
         doc.setUpdatedDate(Instant.now());
-        return contactLogRepository.save(doc);
+        ContactLogDocument saved = contactLogRepository.save(doc);
+        leadService.recalculateFromContactLogs(saved.getLeadId());
+        return saved;
     }
 
     public Map<String, Object> delete(String id) {
         ContactLogDocument doc = getById(id);
         contactLogRepository.deleteById(doc.getId());
+        leadService.recalculateFromContactLogs(doc.getLeadId());
         return Map.of("deleted", true, "id", doc.getId());
     }
 
     private static String str(Object o) {
         return o == null ? "" : String.valueOf(o).trim();
+    }
+
+    private static Boolean nullableBool(Object o) {
+        if (o == null) return null;
+        if (o instanceof Boolean b) return b;
+        String s = String.valueOf(o).trim().toLowerCase();
+        if (s.isEmpty() || "null".equals(s)) return null;
+        if ("true".equals(s) || "yes".equals(s) || "1".equals(s)) return true;
+        if ("false".equals(s) || "no".equals(s) || "0".equals(s)) return false;
+        return null;
     }
 }

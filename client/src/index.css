@@ -101,4 +101,124 @@
   .scrollbar-thin::-webkit-scrollbar-track {
     background: transparent;
   }
+
+  /* Light studio canvas dot-grid surface */
+  .pipeline-canvas-surface {
+    background-color: #f6f7f9;
+    background-image: radial-gradient(circle, rgba(23, 23, 23, 0.13) 1px, transparent 1px);
+  }
+
+  /* Transparent overlay active only during Space + Click & Drag panning */
+  .pipeline-pan-shield {
+    cursor: grab;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .pipeline-pan-shield[data-panning="true"] {
+    cursor: grabbing;
+  }
+
+  /* Accessible 2D canvas scrollbar using standard properties with WebKit fallback */
+  .pipeline-canvas-scroll {
+    --canvas-scrollbar-thumb: rgba(23, 23, 23, 0.48);
+    --canvas-scrollbar-thumb-hover: rgba(23, 23, 23, 0.64);
+    --canvas-scrollbar-track: rgba(23, 23, 23, 0.05);
+    scrollbar-width: thin;
+    scrollbar-color: var(--canvas-scrollbar-thumb) var(--canvas-scrollbar-track);
+    overscroll-behavior: contain;
+  }
+
+  @supports not (scrollbar-color: auto) {
+    .pipeline-canvas-scroll {
+      scrollbar-width: auto;
+    }
+    .pipeline-canvas-scroll::-webkit-scrollbar {
+      width: 10px;
+      height: 10px;
+    }
+    .pipeline-canvas-scroll::-webkit-scrollbar-thumb {
+      background: var(--canvas-scrollbar-thumb);
+      border-radius: 5px;
+      border: 2px solid transparent;
+      background-clip: content-box;
+    }
+    .pipeline-canvas-scroll::-webkit-scrollbar-thumb:hover {
+      background: var(--canvas-scrollbar-thumb-hover);
+      border: 2px solid transparent;
+      background-clip: content-box;
+    }
+    .pipeline-canvas-scroll::-webkit-scrollbar-track {
+      background: var(--canvas-scrollbar-track);
+    }
+    .pipeline-canvas-scroll::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+  }
+}
+
+@keyframes neon-pipe-flow {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -56;
+  }
+}
+
+@keyframes neon-pipe-spark {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -72;
+  }
+}
+
+.neon-pipe-stream {
+  stroke-dasharray: 34 22;
+}
+
+.neon-pipe-spark {
+  stroke-dasharray: 8 64;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .neon-pipe-stream {
+    animation: neon-pipe-flow 1.35s linear infinite;
+  }
+
+  .neon-pipe-spark {
+    animation: neon-pipe-spark 1.05s linear infinite;
+  }
+}
+
+/* Smooth entry animation for the upper filtered pipeline section */
+.pipeline-upper-reveal {
+  opacity: 1;
+  translate: 0 0;
+  transition:
+    opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    translate 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@starting-style {
+  .pipeline-upper-reveal {
+    opacity: 0;
+    translate: 0 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pipeline-upper-reveal {
+    translate: none;
+    transition-duration: 0.12s;
+  }
+
+  @starting-style {
+    .pipeline-upper-reveal {
+      translate: none;
+    }
+  }
 }

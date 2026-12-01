@@ -3,6 +3,7 @@ package com.example.lead_backend.seed;
 import com.example.lead_backend.model.*;
 import com.example.lead_backend.repository.*;
 import com.example.lead_backend.service.CrmRules;
+import com.example.lead_backend.service.LeadScoringService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
@@ -33,6 +34,7 @@ public class DataSeeder implements ApplicationRunner {
     private final MeetingRepository meetingRepository;
     private final AccountActivityRepository accountActivityRepository;
     private final PasswordEncoder passwordEncoder;
+    private final LeadScoringService leadScoringService;
 
     @Override
     public void run(ApplicationArguments args) {
@@ -124,110 +126,139 @@ public class DataSeeder implements ApplicationRunner {
         String upcomingFollowUp = CrmRules.rollOffSundayFollowUp(LocalDateTime.now().plusDays(2).withHour(10).withMinute(30).format(FOLLOW_UP_FMT));
         String laterFollowUp = CrmRules.rollOffSundayFollowUp(LocalDateTime.now().plusDays(10).withHour(14).withMinute(0).format(FOLLOW_UP_FMT));
 
-        // 3. Leads across all 8 pipeline stages
-        LeadDocument lead1 = saveLead(admin.getId(), now, "Aarav Sharma", "Apex InfraTech Pvt Ltd",
+        // 3. Leads across all 8 pipeline stages (with qualification scoring)
+        LeadDocument lead1 = saveLead(admin.getId(), now, today, "Aarav Sharma", "Apex InfraTech Pvt Ltd",
                 "aarav@apexinfratech.in", "+91 98201 44551", "follow_up", 450000.0,
-                priyaRep, "Website", "high", overdueFollowUp, yesterdayStr,
+                priyaRep, "Website", overdueFollowUp, yesterdayStr,
                 "Requested revised SLA & deployment timeline",
                 "Interested in 50-seat enterprise plan.",
                 List.of(new LeadRequirement("CRM Enterprise License", "50 users"), new LeadRequirement("WhatsApp Integration", "Automated alerts")),
-                false, "", 0.0, "draft", "");
+                false, "", 0.0, "draft", "",
+                LeadScoring.builder().respondedToContact(true).interestedInWebsite(true).askedForDemo(true)
+                        .pricingSettled(true).purchaseTimeline("reconnect_1_2_days").clientMood("calm_good").build());
 
-        LeadDocument lead2 = saveLead(admin.getId(), now, "Meera Krishnan", "Kaveri Textiles",
+        LeadDocument lead2 = saveLead(admin.getId(), now, today, "Meera Krishnan", "Kaveri Textiles",
                 "meera@kaveritextiles.com", "+91 98450 22334", "quotation_sent", 320000.0,
-                avaRep, "Referral", "high", todayFollowUp, todayStr,
+                avaRep, "Referral", todayFollowUp, todayStr,
                 "Quotation v2 sent; awaiting CFO sign-off",
                 "Multi-branch inventory + sales tracking.",
                 List.of(new LeadRequirement("Multi-Branch Dashboard", "4 factories")),
-                true, yesterdayStr, 320000.0, "sent", "Annual plan + onboarding workshop");
+                true, yesterdayStr, 320000.0, "sent", "Annual plan + onboarding workshop",
+                LeadScoring.builder().respondedToContact(true).interestedInWebsite(true).askedForDemo(true)
+                        .pricingSettled(true).purchaseTimeline("immediate").clientMood("calm_good").build());
 
-        LeadDocument lead3 = saveLead(admin.getId(), now, "Rohan Deshmukh", "Sahyadri Logistics",
+        LeadDocument lead3 = saveLead(admin.getId(), now, today, "Rohan Deshmukh", "Sahyadri Logistics",
                 "rohan@sahyadrilogistics.in", "+91 97654 88990", "negotiation", 875000.0,
-                jordanRep, "LinkedIn", "high", upcomingFollowUp, yesterdayStr,
+                jordanRep, "LinkedIn", upcomingFollowUp, yesterdayStr,
                 "Negotiating 12% volume discount on 3-year contract",
                 "Decision maker meeting scheduled.",
                 List.of(new LeadRequirement("Fleet Lead Sync", "API webhook"), new LeadRequirement("Custom Reports", "Weekly PDF export")),
-                true, today.minusDays(4).toString(), 875000.0, "viewed", "3-year enterprise agreement");
+                true, today.minusDays(4).toString(), 875000.0, "viewed", "3-year enterprise agreement",
+                LeadScoring.builder().respondedToContact(true).interestedInWebsite(true).askedForDemo(true)
+                        .pricingSettled(false).purchaseTimeline("immediate").clientMood("calm_good").build());
 
-        LeadDocument lead4 = saveLead(admin.getId(), now, "Ananya Chatterjee", "Bengal Foods Co.",
+        LeadDocument lead4 = saveLead(admin.getId(), now, today, "Ananya Chatterjee", "Bengal Foods Co.",
                 "ananya@bengalfoods.co.in", "+91 98300 55667", "new", 145000.0,
-                priyaRep, "Direct", "medium", todayFollowUp, "",
+                priyaRep, "Direct", todayFollowUp, todayStr,
                 "Inbound inquiry from website demo form",
                 "Needs distributor lead follow-up reminders.",
                 List.of(new LeadRequirement("Distributor Portal", "East India region")),
-                false, "", 0.0, "draft", "");
+                false, "", 0.0, "draft", "",
+                LeadScoring.builder().respondedToContact(true).interestedInWebsite(true).askedForDemo(true)
+                        .pricingSettled(false).purchaseTimeline("none").clientMood("interested_unsatisfied").build());
 
-        LeadDocument lead5 = saveLead(admin.getId(), now, "Vikramaditya Rao", "Deccan Solar Energy",
+        LeadDocument lead5 = saveLead(admin.getId(), now, today, "Vikramaditya Rao", "Deccan Solar Energy",
                 "vikram@deccansolar.com", "+91 99123 77881", "contacted", 620000.0,
-                marcusRep, "Event", "medium", upcomingFollowUp, yesterdayStr,
+                marcusRep, "Event", upcomingFollowUp, yesterdayStr,
                 "Initial discovery call completed; sharing product deck",
                 "Met at Hyderabad Renewables Expo.",
                 List.of(new LeadRequirement("Solar Site Survey Tracking", "Mobile friendly")),
-                false, "", 0.0, "draft", "");
+                false, "", 0.0, "draft", "",
+                LeadScoring.builder().respondedToContact(true).interestedInWebsite(true).askedForDemo(false)
+                        .pricingSettled(false).purchaseTimeline("reconnect_1_2_days").clientMood("calm_good").build());
 
-        LeadDocument lead6 = saveLead(admin.getId(), now, "Neha Kapoor", "Vanguard Interiors",
+        LeadDocument lead6 = saveLead(admin.getId(), now, today, "Neha Kapoor", "Vanguard Interiors",
                 "neha@vanguardinteriors.in", "+91 98111 33445", "won", 540000.0,
-                avaRep, "Referral", "high", "", today.minusDays(3).toString(),
+                avaRep, "Referral", "", today.minusDays(3).toString(),
                 "Signed contract & advance payment received",
                 "Handover to implementation team.",
                 List.of(new LeadRequirement("Showroom Lead Pipeline", "Mumbai & Pune")),
-                true, today.minusDays(7).toString(), 540000.0, "accepted", "25 seats + migration");
+                true, today.minusDays(7).toString(), 540000.0, "accepted", "25 seats + migration",
+                LeadScoring.builder().respondedToContact(true).interestedInWebsite(true).askedForDemo(true)
+                        .pricingSettled(true).purchaseTimeline("immediate").clientMood("calm_good").build());
 
-        LeadDocument lead7 = saveLead(admin.getId(), now, "Siddharth Menon", "Malabar Marine Exports",
+        LeadDocument lead7 = saveLead(admin.getId(), now, today, "Siddharth Menon", "Malabar Marine Exports",
                 "siddharth@malabarmarine.com", "+91 94470 66778", "completed", 410000.0,
-                sofiaRep, "Cold Outreach", "medium", "", today.minusDays(10).toString(),
+                sofiaRep, "Cold Outreach", "", today.minusDays(10).toString(),
                 "Project delivered and training completed",
                 "Live in production.",
                 List.of(new LeadRequirement("Export Inquiry CRM", "15 seats")),
-                true, today.minusDays(20).toString(), 410000.0, "accepted", "Delivered on schedule");
+                true, today.minusDays(20).toString(), 410000.0, "accepted", "Delivered on schedule",
+                LeadScoring.builder().respondedToContact(true).interestedInWebsite(true).askedForDemo(true)
+                        .pricingSettled(true).purchaseTimeline("immediate").clientMood("calm_good").build());
 
-        LeadDocument lead8 = saveLead(admin.getId(), now, "Karan Malhotra", "NorthStar Retail",
+        LeadDocument lead8 = saveLead(admin.getId(), now, today, "Karan Malhotra", "NorthStar Retail",
                 "karan@northstarretail.in", "+91 98712 90123", "lost", 190000.0,
-                jordanRep, "Cold Outreach", "low", "", today.minusDays(12).toString(),
+                jordanRep, "Cold Outreach", "", today.minusDays(12).toString(),
                 "Deferred until Q3 budget cycle",
                 "Competitor had lower upfront setup fee.",
                 List.of(new LeadRequirement("POS Lead Capture", "Retail stores")),
-                true, today.minusDays(15).toString(), 190000.0, "rejected", "Standard 10-seat quote");
+                true, today.minusDays(15).toString(), 190000.0, "rejected", "Standard 10-seat quote",
+                LeadScoring.builder().respondedToContact(true).interestedInWebsite(true).askedForDemo(false)
+                        .pricingSettled(false).purchaseTimeline("none").clientMood("interested_unsatisfied")
+                        .budgetTooLow(true).selectedCompetitor(true).build());
 
-        LeadDocument lead9 = saveLead(admin.getId(), now, "Divya Subramanian", "Cauvery Precision Tools",
+        LeadDocument lead9 = saveLead(admin.getId(), now, today, "Divya Subramanian", "Cauvery Precision Tools",
                 "divya@cauverytools.com", "+91 98401 77442", "follow_up", 285000.0,
-                priyaRep, "Website", "medium", laterFollowUp, yesterdayStr,
-                "Requested demo recording for plant head",
+                priyaRep, "Website", laterFollowUp, today.minusDays(10).toString(),
+                "Requested demo recording for plant head; awaiting callback",
                 "Looking to replace legacy spreadsheets.",
                 List.of(new LeadRequirement("Excel Bulk Import", "2,000 legacy contacts")),
-                false, "", 0.0, "draft", "");
+                false, "", 0.0, "draft", "",
+                LeadScoring.builder().respondedToContact(true).interestedInWebsite(true).askedForDemo(true)
+                        .pricingSettled(false).purchaseTimeline("reconnect_1_2_days").clientMood("calm_good").build());
 
-        LeadDocument lead10 = saveLead(admin.getId(), now, "Kabir Patel", "Gujarat ChemWorks",
+        LeadDocument lead10 = saveLead(admin.getId(), now, today, "Kabir Patel", "Gujarat ChemWorks",
                 "kabir@gujaratchem.in", "+91 98250 33119", "quotation_sent", 710000.0,
-                marcusRep, "LinkedIn", "high", upcomingFollowUp, todayStr,
+                marcusRep, "LinkedIn", upcomingFollowUp, todayStr,
                 "Sent commercial proposal for 40 users",
                 "Technical security review cleared.",
                 List.of(new LeadRequirement("Role-Based Access Control", "Admin & Rep scopes"), new LeadRequirement("Audit Trail", "Credential logs")),
-                true, todayStr, 710000.0, "viewed", "Enterprise security tier");
+                true, todayStr, 710000.0, "viewed", "Enterprise security tier",
+                LeadScoring.builder().respondedToContact(true).interestedInWebsite(true).askedForDemo(true)
+                        .pricingSettled(true).purchaseTimeline("reconnect_1_2_days").clientMood("calm_good").build());
 
-        // 4. Contact Logs
+        // 4. Contact Logs (with contacted_customer Yes/No history)
         contactLogRepository.saveAll(List.of(
                 ContactLogDocument.builder().leadId(lead1.getId()).type("call")
                         .summary("Spoke with Aarav regarding SLA uptime commitments and WhatsApp templates.")
-                        .occurredAt(yesterdayStr).loggedBy("Priya Nair").loggedByUserId(priyaUser.getId())
+                        .occurredAt(yesterdayStr).contactedCustomer(true).loggedBy("Priya Nair").loggedByUserId(priyaUser.getId())
                         .createdDate(now).updatedDate(now).build(),
                 ContactLogDocument.builder().leadId(lead1.getId()).type("whatsapp")
                         .summary("Shared Enterprise feature comparison sheet on WhatsApp.")
-                        .occurredAt(yesterdayStr).loggedBy("Priya Nair").loggedByUserId(priyaUser.getId())
+                        .occurredAt(yesterdayStr).contactedCustomer(true).loggedBy("Priya Nair").loggedByUserId(priyaUser.getId())
                         .createdDate(now).updatedDate(now).build(),
                 ContactLogDocument.builder().leadId(lead2.getId()).type("email")
                         .summary("Sent revised Quotation v2 (Rs. 3,20,000) to Meera & Finance team.")
-                        .occurredAt(todayStr).loggedBy("Ava Mitchell").loggedByUserId(avaUser.getId())
+                        .occurredAt(todayStr).contactedCustomer(true).loggedBy("Ava Mitchell").loggedByUserId(avaUser.getId())
                         .createdDate(now).updatedDate(now).build(),
                 ContactLogDocument.builder().leadId(lead3.getId()).type("follow_up")
                         .summary("Reviewed 3-year pricing terms; scheduled final negotiation slot.")
-                        .occurredAt(yesterdayStr).loggedBy("Jordan Reyes").loggedByUserId(jordanUser.getId())
+                        .occurredAt(yesterdayStr).contactedCustomer(true).loggedBy("Jordan Reyes").loggedByUserId(jordanUser.getId())
+                        .createdDate(now).updatedDate(now).build(),
+                ContactLogDocument.builder().leadId(lead9.getId()).type("call")
+                        .summary("Called Divya to check demo feedback — no answer, left voicemail.")
+                        .occurredAt(today.minusDays(10).toString()).contactedCustomer(false).loggedBy("Priya Nair").loggedByUserId(priyaUser.getId())
                         .createdDate(now).updatedDate(now).build(),
                 ContactLogDocument.builder().leadId(lead6.getId()).type("note")
                         .summary("Stage changed from Negotiation to Won · Advance payment verified.")
-                        .occurredAt(today.minusDays(3).toString()).loggedBy("Ava Mitchell").loggedByUserId(avaUser.getId())
+                        .occurredAt(today.minusDays(3).toString()).contactedCustomer(null).loggedBy("Ava Mitchell").loggedByUserId(avaUser.getId())
                         .createdDate(now).updatedDate(now).build()
         ));
+
+        // Sync lead9 from its unanswered call log so the automatic 7+ day (-10) deduction is live
+        leadScoringService.syncContactDatesFromLogs(lead9, contactLogRepository.findAllByLeadIdOrderByOccurredAtDesc(lead9.getId()), today);
+        leadRepository.save(lead9);
 
         // 5. Meetings (Mon-Sat valid 45-min slots)
         meetingRepository.saveAll(List.of(
@@ -288,15 +319,16 @@ public class DataSeeder implements ApplicationRunner {
     }
 
     private LeadDocument saveLead(
-            String createdByUserId, Instant now, String name, String company,
+            String createdByUserId, Instant now, LocalDate today, String name, String company,
             String email, String phone, String stage, Double value,
-            SalesRepDocument rep, String source, String priority,
+            SalesRepDocument rep, String source,
             String nextFollowUp, String lastContactDate, String remarks, String notes,
             List<LeadRequirement> requirements,
             boolean quotationSent, String quotationDate, Double quotationAmount,
-            String quotationStatus, String quotationDetails
+            String quotationStatus, String quotationDetails,
+            LeadScoring leadScoring
     ) {
-        return leadRepository.save(LeadDocument.builder()
+        LeadDocument doc = LeadDocument.builder()
                 .name(name)
                 .company(company)
                 .email(email)
@@ -307,9 +339,10 @@ public class DataSeeder implements ApplicationRunner {
                 .assignedTo(rep != null ? rep.getName() : "Unassigned")
                 .assignedRepId(rep != null ? rep.getId() : null)
                 .source(source)
-                .priority(priority)
+                .leadScoring(leadScoring != null ? leadScoring : LeadScoring.defaultScoring())
                 .nextFollowUp(nextFollowUp)
                 .lastContactDate(lastContactDate)
+                .lastConnectedAt(lastContactDate != null && !lastContactDate.isBlank() ? lastContactDate : today.toString())
                 .remarks(remarks)
                 .notes(notes)
                 .requirements(requirements)
@@ -321,7 +354,9 @@ public class DataSeeder implements ApplicationRunner {
                 .createdByUserId(createdByUserId)
                 .createdDate(now)
                 .updatedDate(now)
-                .build());
+                .build();
+        leadScoringService.recompute(doc, today);
+        return leadRepository.save(doc);
     }
 
     private static LocalDate nextWorkingDate(LocalDate d) {

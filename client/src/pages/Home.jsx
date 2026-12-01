@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import { base44 } from "@/api/base44Client";
 import { extractApiError } from "@/lib/apiClient";
 import { useToast } from "@/components/ui/use-toast";
-import { Plus, Filter, Users, Upload, AlertCircle, RotateCw } from "lucide-react";
+import { Plus, Filter, Users, Upload, AlertCircle, RotateCw, Flame } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -17,7 +17,8 @@ import LeadKanban from "@/components/crm/LeadKanban";
 import MobileStageView from "@/components/crm/MobileStageView";
 import LeadInspector from "@/components/crm/LeadInspector";
 import NewLeadDialog from "@/components/crm/NewLeadDialog";
-import { STAGES, STAGE_MAP, followUpBucket, isFollowUpLocked, hidesFollowUpDate, toWorkingDayInput } from "@/lib/crmConstants";
+import { STAGES, STAGE_MAP, LEAD_GRADES, followUpBucket, isFollowUpLocked, hidesFollowUpDate, toWorkingDayInput } from "@/lib/crmConstants";
+import { getLeadGradeSnapshot } from "@/lib/leadScoring";
 import { moveSundayFollowUps } from "@/lib/leadSync";
 import { logActivity, logLeadChanges } from "@/lib/communication";
 import { matchCustomer } from "@/lib/customerSearch";
@@ -57,6 +58,7 @@ export default function Home() {
   const [selected, setSelected] = useState(null);
   const [search, setSearch] = useState("");
   const [repFilter, setRepFilter] = useState("all");
+  const [gradeFilter, setGradeFilter] = useState("all");
   const [newOpen, setNewOpen] = useState(false);
   const [mobileStage, setMobileStage] = useState("new");
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -115,13 +117,18 @@ export default function Home() {
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  const filtered = useMemo(() => {
+  const baseFiltered = useMemo(() => {
     return leads.filter((l) => {
       const matchesSearch = !search.trim() || !!matchCustomer(l, search);
       const matchesRep = repFilter === "all" || l.assigned_to === repFilter;
       return matchesSearch && matchesRep;
     });
   }, [leads, search, repFilter]);
+
+  const filtered = useMemo(() => {
+    if (gradeFilter === "all") return baseFiltered;
+    return baseFiltered.filter((l) => getLeadGradeSnapshot(l).grade === gradeFilter);
+  }, [baseFiltered, gradeFilter]);
 
   const dueFollowUps = useMemo(
     () => leads.filter((l) => !isFollowUpLocked(l) && ["overdue", "today"].includes(followUpBucket(l.next_follow_up))).length,
@@ -202,6 +209,14 @@ export default function Home() {
   };
 
   const handleDelete = async (lead) => {
+    if (getLeadGradeSnapshot(lead).grade !== "cold") {
+      toast({
+        title: "Cannot delete lead",
+        description: "Only Cold leads (score 0–39) can be deleted.",
+        variant: "destructive",
+      });
+      return;
+    }
     try {
       await base44.entities.Lead.delete(lead.id);
       setLeads((prev) => prev.filter((l) => l.id !== lead.id));
@@ -228,10 +243,11 @@ export default function Home() {
     setSearch("");
   };
 
-  const hasFilters = Boolean(search.trim()) || repFilter !== "all";
+  const hasFilters = Boolean(search.trim()) || repFilter !== "all" || gradeFilter !== "all";
   const clearFilters = () => {
     setSearch("");
     setRepFilter("all");
+    setGradeFilter("all");
   };
   const showLeadControls = ["pipeline", "followups", "leads", "reports"].includes(view);
 
@@ -244,11 +260,11 @@ export default function Home() {
           <div className="md:hidden w-8 h-8 shrink-0 flex items-center justify-center">
             <Image src={VAIS_LOGO} alt="VAIS" fittingType="fit" className="w-full h-full mix-blend-multiply" />
           </div>
-          <div className="min-w-0 flex-1 md:flex-none md:shrink-0">
+          <div className="min-w-0 flex-1 md:flex-initial md:shrink xl:max-w-[260px]">
             <h1 className="font-medium text-[#171717] text-lg lg:text-xl leading-tight tracking-[-0.01em] truncate">
               {VIEW_TITLES[view].title}
             </h1>
-            <p className="hidden lg:block text-xs text-[#737373] mt-0.5 truncate">
+            <p className="hidden 2xl:block text-xs text-[#737373] mt-0.5 truncate">
               {VIEW_TITLES[view].subtitle}
             </p>
           </div>
@@ -263,6 +279,31 @@ export default function Home() {
                   placeholder="Search"
                   className="flex-1 min-w-[140px] max-w-xs"
                 />
+                {view !== "pipeline" && (
+                  <Select value={gradeFilter} onValueChange={setGradeFilter}>
+                    <SelectTrigger
+                      aria-label="Filter by lead grade"
+                      className="h-9 w-[124px] lg:w-[144px] shrink-0 bg-white border-black/[0.1] px-3 text-sm gap-2 shadow-none"
+                    >
+                      <Flame size={14} strokeWidth={1.5} className="text-[#737373] shrink-0" aria-hidden="true" />
+                      <span className="truncate flex-1 text-left">
+                        <SelectValue placeholder="All grades" />
+                      </span>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All grades</SelectItem>
+                      {LEAD_GRADES.map((g) => (
+                        <SelectItem key={g.key} value={g.key}>
+                          <span className="flex items-center gap-2">
+                            <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: g.dot }} />
+                            <span>{g.label}</span>
+                            <span className="text-xs font-mono text-[#737373]">{g.range}</span>
+                          </span>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
                 <Select value={repFilter} onValueChange={setRepFilter}>
                   <SelectTrigger
                     aria-label="Filter by sales rep"
@@ -326,7 +367,32 @@ export default function Home() {
               placeholder="Search"
             />
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex-1 min-w-[132px]">
+              <div className="flex-1 min-w-[120px]">
+                <Select value={gradeFilter} onValueChange={setGradeFilter}>
+                  <SelectTrigger
+                    aria-label="Filter by lead grade"
+                    className="h-9 w-full bg-white border-black/[0.1] px-3 text-sm gap-2 shadow-none"
+                  >
+                    <Flame size={14} strokeWidth={1.5} className="text-[#737373] shrink-0" aria-hidden="true" />
+                    <span className="truncate flex-1 text-left">
+                      <SelectValue placeholder="All grades" />
+                    </span>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All grades</SelectItem>
+                    {LEAD_GRADES.map((g) => (
+                      <SelectItem key={g.key} value={g.key}>
+                        <span className="flex items-center gap-2">
+                          <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: g.dot }} />
+                          <span>{g.label}</span>
+                          <span className="text-xs font-mono text-[#737373]">{g.range}</span>
+                        </span>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex-1 min-w-[120px]">
                 <Select value={repFilter} onValueChange={setRepFilter}>
                   <SelectTrigger
                     aria-label="Filter by sales rep"
@@ -401,7 +467,16 @@ export default function Home() {
                 ) : loadError && leads.length === 0 ? (
                   <LeadsErrorState message={loadError} onRetry={loadLeads} />
                 ) : (
-                  <LeadKanban leads={filtered} onSelect={openLead} selected={selected} onStageChange={handleStageChange} />
+                  <LeadKanban
+                    leads={filtered}
+                    allLeads={baseFiltered}
+                    filteredLeads={filtered}
+                    gradeFilter={gradeFilter}
+                    onGradeFilterChange={setGradeFilter}
+                    onSelect={openLead}
+                    selected={selected}
+                    onStageChange={handleStageChange}
+                  />
                 )}
               </div>
 

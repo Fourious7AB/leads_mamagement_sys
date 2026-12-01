@@ -1,7 +1,9 @@
 import React from "react";
 import { Building2, AlertTriangle, Clock, ClipboardList, MessageSquare } from "lucide-react";
 import { formatCurrency, STAGE_MAP, followUpBucket, requirementLabel, isFollowUpLocked, leadRef } from "@/lib/crmConstants";
+import { getLeadGradeSnapshot } from "@/lib/leadScoring";
 import LeadActions from "./LeadActions";
+import LeadScoreBadge from "./LeadScoreBadge";
 
 export default function LeadCard({
   lead,
@@ -18,6 +20,7 @@ export default function LeadCard({
   const due = !isFollowUpLocked(lead) && (bucket === "overdue" || bucket === "today");
   const dragging = !!snapshot?.isDragging;
   const reqLabel = requirementLabel(lead);
+  const scoreSnap = getLeadGradeSnapshot(lead);
 
   return (
     <div
@@ -52,18 +55,26 @@ export default function LeadCard({
         <span className="font-mono font-medium text-[#171717] text-sm tabular-nums">
           {formatCurrency(lead.value)}
         </span>
-        {showStageBadge ? (
-          <span
-            className="inline-flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded-md bg-[#F4F4F5] border border-black/[0.06]"
-            style={{ color: stage.textColor || stage.color }}
-          >
-            <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: stage.color }} />
-            {stage.label}
-          </span>
-        ) : lead.priority === "high" ? (
-          <span className="text-xs font-medium text-[#DC2626]">High priority</span>
-        ) : null}
+        <div className="flex items-center gap-1.5 min-w-0">
+          <LeadScoreBadge grade={scoreSnap.grade} score={scoreSnap.score} compact />
+          {showStageBadge && (
+            <span
+              className="inline-flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded-md bg-[#F4F4F5] border border-black/[0.06] truncate"
+              style={{ color: stage.textColor || stage.color }}
+            >
+              <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: stage.color }} />
+              {stage.label}
+            </span>
+          )}
+        </div>
       </div>
+
+      {scoreSnap.inactivityPenalty < 0 && (
+        <div className="mt-1.5 flex items-center gap-1.5 text-[11px] font-medium text-[#B45309] tabular-nums">
+          <Clock size={11} strokeWidth={1.5} aria-hidden="true" className="shrink-0" />
+          No response {scoreSnap.daysSinceResponse}d ({scoreSnap.inactivityPenalty} pts)
+        </div>
+      )}
 
       {due && (
         <div

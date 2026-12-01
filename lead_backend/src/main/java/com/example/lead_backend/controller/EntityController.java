@@ -14,6 +14,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -203,7 +204,11 @@ public class EntityController {
             case "AccountActivity" -> AccountActivityDocument.class;
             default -> throw unknownEntity(entity);
         };
-        long count = entityQueryService.deleteMany(clazz, filter);
+        Map<String, Object> effectiveFilter = filter != null ? new LinkedHashMap<>(filter) : new LinkedHashMap<>();
+        if ("Lead".equals(entity)) {
+            effectiveFilter.put("lead_grade", "cold");
+        }
+        long count = entityQueryService.deleteMany(clazz, effectiveFilter);
         return Map.of("deleted", count);
     }
 
